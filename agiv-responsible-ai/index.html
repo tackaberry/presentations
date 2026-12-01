@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>After the Prototype — Instrumenting Enterprise AI Trust — AGIV Industries v3</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #273449;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a855f7;
+      --mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --bar-h: 52px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; background: #020617; color: var(--ink);
+      font-family: var(--sans); overflow: hidden;
+    }
+    .app-shell {
+      width: 100vw; height: 100vh; display: flex; flex-direction: column;
+    }
+    .stage {
+      flex: 1; min-height: 0; width: 100%;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; padding: 10px 14px 6px;
+    }
+    .deck-viewport {
+      width: 1280px; height: 720px; position: relative; transform-origin: center center;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72); border-radius: 6px; overflow: hidden; background: var(--bg);
+      flex-shrink: 0;
+    }
+    .slide {
+      position: absolute; inset: 0; width: 1280px; height: 720px;
+      background: radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.08), transparent 45%), var(--bg);
+      display: none;
+    }
+    .slide.active { display: block; }
+    .slide-inner {
+      width: 100%; height: 100%; padding: 44px 58px 54px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .slide-full-asset {
+      width: 100%; height: 100%; position: relative; background: #0b1120; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .full-asset-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .full-asset-frame {
+      position: absolute; top: 0; left: 0;
+      border: 0; display: block;
+      transform-origin: top left;
+      background: #0c0f17;
+    }
+
+    /* Demo Snapshot Slide Layout */
+    .snapshot-slide {
+      padding: 24px 36px 26px;
+      gap: 12px;
+      justify-content: flex-start;
+    }
+    .snapshot-header {
+      flex-direction: row !important;
+      align-items: center;
+      gap: 14px !important;
+      flex-wrap: nowrap;
+    }
+    .snapshot-header h2 {
+      font-size: 25px !important;
+      line-height: 1.15 !important;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .snapshot-header .tag {
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .snapshot-frame {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070d19;
+      border: 1px solid #26354d;
+      border-radius: 12px;
+      overflow: hidden;
+      padding: 6px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    }
+    .snapshot-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 7px;
+      display: block;
+    }
+    .snapshot-strip {
+      font-size: 16px !important;
+      padding: 9px 16px !important;
+      margin-right: 54px;
+    }
+    .snapshot-strip code {
+      font-family: var(--mono);
+      font-size: 14px;
+      background: #1e293b;
+      color: #7dd3fc;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .slide-num-corner {
+      position: absolute; bottom: 16px; right: 24px;
+      font-family: var(--mono); font-size: 13px; color: #64748b; z-index: 5;
+    }
+    .eyebrow { font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: 2px; color: var(--cyan); }
+    .hero-slide { justify-content: center; gap: 22px; }
+    .hero-title { font-size: 52px; font-weight: 800; line-height: 1.1; letter-spacing: -1px; max-width: 1080px; }
+    .hero-sub { font-size: 24px; line-height: 1.45; color: #cbd5e1; max-width: 980px; }
+    .hero-pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .pill-chip { font-family: var(--mono); font-size: 14px; font-weight: 700; padding: 6px 14px; border-radius: 8px; }
+    .chip-cyan { background: rgba(56, 189, 248, 0.14); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.35); }
+    .chip-emerald { background: rgba(16, 185, 129, 0.14); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .chip-amber { background: rgba(245, 158, 11, 0.14); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .chip-violet { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.38); }
+    .hero-footer { display: flex; align-items: center; gap: 16px; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--border); }
+    .speaker-pill { background: rgba(56, 189, 248, 0.16); color: var(--cyan); padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 17px; }
+    .speaker-role { color: var(--muted); font-size: 17px; }
+
+    .slide-header { display: flex; flex-direction: column; gap: 8px; }
+    .slide-header h2 { font-size: 38px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.14; }
+    .tag { align-self: flex-start; font-family: var(--mono); font-size: 12.5px; font-weight: 700; letter-spacing: 1.3px; padding: 4px 11px; border-radius: 6px; }
+    .tag-cyan { background: rgba(56, 189, 248, 0.15); color: var(--cyan); }
+    .tag-emerald { background: rgba(16, 185, 129, 0.16); color: var(--emerald); }
+    .tag-amber { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .tag-rose { background: rgba(244, 63, 94, 0.16); color: var(--rose); }
+
+    .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; flex: 1; margin: 18px 0; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 22px 26px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .panel-control { border-top: 4px solid var(--cyan); }
+    .panel-emerald { border-top: 4px solid var(--emerald); }
+    .panel-amber { border-top: 4px solid var(--amber); }
+    .panel-rose { border-top: 4px solid var(--rose); }
+    .panel-muted { border-top: 4px solid #64748b; }
+    .panel-title { font-size: 20px; font-weight: 700; color: var(--ink); }
+    .panel-title code { font-family: var(--mono); color: var(--emerald); font-size: 18px; }
+    .clean-list { list-style: none; display: flex; flex-direction: column; gap: 13px; font-size: 18.5px; line-height: 1.42; color: #cbd5e1; }
+    .clean-list li::before { content: "→ "; color: var(--cyan); font-weight: 700; }
+    .clean-list code { font-family: var(--mono); font-size: 16px; background: #1e293b; color: #7dd3fc; padding: 1px 6px; border-radius: 4px; }
+    .panel-caption { font-size: 16.5px; color: var(--muted); line-height: 1.45; margin-top: auto; }
+
+    .code-box {
+      font-family: var(--mono); font-size: 15px; line-height: 1.56;
+      background: #020617; border: 1px solid #1e293b; border-radius: 10px;
+      padding: 15px 17px; color: #cbd5e1; white-space: pre-wrap;
+    }
+    .code-ok { color: #e2e8f0; border-color: rgba(56, 189, 248, 0.35); }
+    .c-rose { color: var(--rose); font-weight: 700; }
+    .c-amber { color: var(--amber); font-weight: 700; }
+    .c-emerald { color: var(--emerald); font-weight: 700; }
+
+    .diagram-box { flex: 1; display: flex; align-items: center; justify-content: center; margin: 10px 0; }
+    .arch-svg { width: 100%; max-height: 410px; }
+
+    .equation-banner {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 20px; font-size: 21px; font-weight: 700; text-align: center; margin-top: 12px;
+    }
+    .eq-pill { padding: 4px 12px; border-radius: 8px; font-size: 19px; }
+    .eq-blue { background: rgba(56, 189, 248, 0.16); color: var(--cyan); }
+    .eq-emerald { background: rgba(16, 185, 129, 0.16); color: var(--emerald); }
+
+    .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; flex: 1; margin: 20px 0 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 26px 24px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-cyan { border-top: 4px solid var(--cyan); }
+    .card-emerald { border-top: 4px solid var(--emerald); }
+    .card-amber { border-top: 4px solid var(--amber); }
+    .big-step { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--cyan); letter-spacing: 0.6px; }
+    .card-emerald .big-step { color: var(--emerald); }
+    .card-amber .big-step { color: var(--amber); }
+    .card h3 { font-size: 24px; font-weight: 700; }
+    .card p { font-size: 19px; line-height: 1.48; color: #cbd5e1; }
+
+    .pipeline-row { display: flex; align-items: stretch; gap: 14px; flex: 1; }
+    .pipe-step {
+      flex: 1; background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--amber);
+      border-radius: 14px; padding: 22px 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .pipe-num { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--amber); }
+    .pipe-step h3 { font-size: 22px; font-weight: 700; }
+    .pipe-step p { font-size: 17.5px; line-height: 1.48; color: #cbd5e1; }
+    .pipe-arrow { display: flex; align-items: center; font-size: 30px; font-weight: 700; color: var(--amber); }
+
+    .demo-slide {
+      justify-content: center; gap: 24px;
+      background: radial-gradient(circle at 50% 20%, rgba(16, 185, 129, 0.16), transparent 60%);
+    }
+    .demo-badge-lg {
+      font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: 1.5px;
+      padding: 7px 16px; border-radius: 999px; background: rgba(16, 185, 129, 0.18);
+      color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+    .demo-launch-btn {
+      font-family: var(--mono); font-size: 14px; font-weight: 800; text-decoration: none;
+      background: var(--emerald); color: #020617; padding: 9px 18px; border-radius: 9px;
+      border: 0; cursor: pointer;
+    }
+    .demo-launch-btn:hover { filter: brightness(1.08); }
+    .demo-title { font-size: 46px; font-weight: 800; letter-spacing: -0.8px; }
+    .demo-beats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .demo-beats-grid.beats-3 { grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .demo-beats-grid.beats-3 .beat-card { padding: 24px 22px; font-size: 18px; line-height: 1.5; }
+    .beat-card {
+      background: var(--surface); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px;
+      padding: 20px 22px; font-size: 18.5px; line-height: 1.45; color: #cbd5e1;
+    }
+    .beat-card strong { color: var(--ink); }
+    .beat-card code { font-family: var(--mono); font-size: 16px; color: var(--cyan); }
+    .beat-num {
+      display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+      border-radius: 50%; background: var(--emerald); color: #020617; font-weight: 800; font-size: 15px; margin-right: 10px;
+    }
+
+    .closing-slide { justify-content: center; align-items: center; text-align: center; gap: 28px; }
+    .closing-quote { font-size: 46px; font-weight: 800; line-height: 1.24; max-width: 1060px; letter-spacing: -0.7px; }
+    .closing-quote span { color: var(--cyan); }
+    .closing-meta { font-size: 20px; color: var(--muted); }
+    .closing-meta strong { color: var(--ink); }
+    .qa-seed-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 6px; }
+    .qa-pill {
+      font-family: var(--mono); font-size: 16px; font-weight: 800; color: #020617;
+      background: var(--emerald); padding: 8px 20px; border-radius: 999px;
+    }
+    .qa-topic {
+      font-family: var(--mono); font-size: 13.5px; color: #cbd5e1;
+      background: var(--surface); border: 1px solid var(--border); padding: 7px 13px; border-radius: 999px;
+    }
+
+    .bottom-strip {
+      background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px; padding: 12px 20px; font-size: 18.5px; color: #e2e8f0; text-align: center;
+    }
+    .bottom-warn { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); }
+
+    /* Clean Always-Visible Persistent Control Bar (Outside 16:9 Canvas) */
+    .control-bar {
+      height: var(--bar-h); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 20px; background: rgba(15, 23, 42, 0.96);
+      border-top: 1px solid #1e293b; position: relative;
+    }
+    .progress-track {
+      position: absolute; top: -1px; left: 0; right: 0; height: 2px; background: #1e293b;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      width: 0%; transition: width 0.2s ease;
+    }
+    .bar-left, .bar-center, .bar-right {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .bar-title {
+      font-size: 12.5px; color: var(--muted); font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw;
+    }
+    .bar-btn, .bar-link {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155; text-decoration: none;
+      padding: 6px 12px; border-radius: 999px; cursor: pointer; font-weight: 600;
+      font-size: 12.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .bar-btn:hover:not(:disabled), .bar-link:hover { border-color: var(--cyan); color: var(--cyan); }
+    .bar-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .bar-counter {
+      font-family: var(--mono); font-size: 12.5px; color: var(--ink);
+      min-width: 64px; text-align: center; font-weight: 700;
+    }
+    .bar-pdf {
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+    .bar-pdf:hover { background: rgba(56, 189, 248, 0.24); color: #e0f2fe; }
+
+    /* Overview Grid Modal */
+    .ov-modal {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.95); z-index: 280;
+      display: none; flex-direction: column; padding: 28px 40px; overflow-y: auto;
+    }
+    .ov-modal.open { display: flex; }
+    .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 18px; }
+    .ov-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; text-align: left; color: var(--ink); cursor: pointer;
+    }
+    .ov-card:hover { border-color: var(--cyan); }
+    .ov-num { font-family: var(--mono); font-size: 11.5px; color: var(--cyan); margin-bottom: 5px; }
+    .ov-title { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
+    .ov-msg { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+    @media (max-width: 760px) {
+      .bar-left { display: none; }
+      .control-bar { justify-content: space-between; padding: 0 12px; }
+      .bar-btn, .bar-link { padding: 6px 10px; font-size: 12px; }
+    }
+
+    @page { size: 1280px 720px; margin: 0; }
+    @media print {
+      html, body { overflow: visible; height: auto; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .control-bar, .ov-modal, .demo-next-btn { display: none !important; }
+      .app-shell { display: block; width: auto; height: auto; }
+      .stage { display: block; width: auto; height: auto; padding: 0; }
+      .deck-viewport { transform: none !important; width: 1280px; height: auto; box-shadow: none; overflow: visible; border-radius: 0; }
+      .slide { position: relative; display: block !important; page-break-after: always; break-after: page; }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <main class="stage" id="stageArea">
+      <div class="deck-viewport" id="deckViewport">
+        <section class="slide active" data-index="0" data-slide-num="1">
+        <div class="slide-inner hero-slide" style="">
+          <div class="eyebrow">AGIV INDUSTRIES v3 • INVEST OTTAWA • NOV 30, 2026</div>
+          <h1 class="hero-title">After the Prototype — Instrumenting Enterprise AI Trust</h1>
+          <p class="hero-sub">Keeping track of what AI is doing inside a large company, giving AI agents secure access to company data, and data governance.</p>
+          <div class="hero-pill-row"></div>
+          <div class="hero-footer">
+            <span class="speaker-pill">Brett Tackaberry</span>
+            <span class="speaker-role">Principal Architect, Google Cloud</span>
+          </div>
+        </div>
+        <div class="slide-num-corner">1 / 17</div></section><section class="slide" data-index="1" data-slide-num="2">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-cyan">WHY WE ARE HERE • FROM PROTOTYPE TO PRODUCTION</span><h2>Why We&#x27;re Doing This — The Production Trust Wall</h2></div>
+          
+          <div class="split-grid" style="margin:18px 0 14px;">
+            <div class="panel panel-rose"><div class="panel-title">What Changes After the Demo</div><ul class="clean-list" style="font-size:18px; gap:24px; margin-top:10px;"><li><strong>Agents touch real company data:</strong> Connecting SharePoint, OneDrive, and email turns sandbox prompts into live exfiltration paths.</li><li><strong>Shadow bots outpace IT inventory:</strong> Unregistered team scripts and third-party agents multiply with broad keys and runaway retry spend.</li><li><strong>Security reviews stall blind rollouts:</strong> Without proof of who accessed what, projects either freeze in review or ship blind.</li></ul></div>
+            <div class="panel panel-emerald"><div class="panel-title">Why Governance Enables Speed</div><ul class="clean-list" style="font-size:18px; gap:24px; margin-top:10px;"><li><strong>Trust is proven under stress:</strong> Confidence hinges on deterministic runtime boundaries when inputs turn adversarial, not demo capability.</li><li><strong>Runtime plumbing beats policy docs:</strong> Inline identity, policy-as-code, and traces verify compliance continuously instead of via static PDFs.</li><li><strong>Guardrails let teams ship safely:</strong> Automated enforcement and audit trails speed up security sign-off so engineering scales AI faster.</li></ul></div>
+          </div>
+          <div class="bottom-strip">With real runtime plumbing, governance stops being a brake — it becomes an accelerator for scaling AI safely.</div>
+        </div>
+        <div class="slide-num-corner">2 / 17</div></section><section class="slide" data-index="2" data-slide-num="3">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-cyan">TOP 3 TAKEAWAYS • THREE COMPONENTS OF RUNTIME AI GOVERNANCE</span><h2>Three Takeaways — One Connected Operating Loop</h2></div>
+          <div class="diagram-box">
+    <svg viewBox="0 0 1152 385" class="arch-svg" role="img" aria-label="Enterprise AI Operating Loop">
+      <defs>
+        <marker id="arrC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+        </marker>
+        <marker id="arrE" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+        </marker>
+      </defs>
+      <rect x="16" y="42" width="330" height="232" rx="14" fill="#111827" stroke="#10b981" stroke-width="3"/><text x="42" y="82" fill="#10b981" font-family="monospace" font-size="15" font-weight="700">01 • INLINE CONTROL</text><text x="42" y="116" fill="#f8fafc" font-size="24" font-weight="800">Secure Agent Access</text><text x="42" y="154" fill="#cbd5e1" font-size="17">&bull; Carry the calling user&#x27;s identity</text><text x="42" y="186" fill="#cbd5e1" font-size="17">&bull; Least-privilege SharePoint tools</text><text x="42" y="218" fill="#cbd5e1" font-size="17">&bull; Enforce ACL &amp; DLP rules inline</text><text x="42" y="250" fill="#94a3b8" font-size="15">Plug into controls you already own</text><rect x="412" y="42" width="330" height="232" rx="14" fill="#111827" stroke="#38bdf8" stroke-width="3"/><text x="438" y="82" fill="#38bdf8" font-family="monospace" font-size="15" font-weight="700">02 • AI VISIBILITY</text><text x="438" y="116" fill="#f8fafc" font-size="24" font-weight="800">Track What AI Does</text><text x="438" y="154" fill="#cbd5e1" font-size="17">&bull; Structured traces per request</text><text x="438" y="186" fill="#cbd5e1" font-size="17">&bull; Safety (spend, loops) + Security</text><text x="438" y="218" fill="#cbd5e1" font-size="17">&bull; Scrub PII before the warehouse</text><text x="438" y="250" fill="#94a3b8" font-size="15">BigQuery, Postgres, or your warehouse</text><rect x="808" y="42" width="330" height="232" rx="14" fill="#111827" stroke="#f59e0b" stroke-width="3"/><text x="834" y="82" fill="#f59e0b" font-family="monospace" font-size="15" font-weight="700">03 • IMPROVEMENT LOOP</text><text x="834" y="116" fill="#f8fafc" font-size="24" font-weight="800">Weekly Action Program</text><text x="834" y="154" fill="#cbd5e1" font-size="17">&bull; Plain-language rules → SQL</text><text x="834" y="186" fill="#cbd5e1" font-size="17">&bull; Separate attacks vs. friction</text><text x="834" y="218" fill="#cbd5e1" font-size="17">&bull; Quarantine shadow AI &amp; trim access</text><text x="834" y="250" fill="#94a3b8" font-size="15">Tighten controls every single week</text>
+      <line x1="346" y1="158" x2="404" y2="158" stroke="#38bdf8" stroke-width="3.5" marker-end="url(#arrC)"/>
+      <line x1="742" y1="158" x2="800" y2="158" stroke="#38bdf8" stroke-width="3.5" marker-end="url(#arrC)"/>
+      <path d="M 973 274 L 973 340 L 181 340 L 181 284" fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#arrE)"/>
+      <rect x="277" y="319" width="600" height="42" rx="21" fill="#0f172a" stroke="#10b981" stroke-width="2"/>
+      <text x="577" y="345" fill="#a7f3d0" font-family="monospace" font-size="14" font-weight="700" text-anchor="middle">CONTINUOUS FEEDBACK LOOP: TIGHTEN POLICIES &amp; SCOPES WEEKLY</text>
+    </svg>
+    </div>
+          <div class="bottom-strip">Three takeaways in one loop: enforce inline, instrument cleanly, and turn logs into weekly action.</div>
+        </div>
+        <div class="slide-num-corner">3 / 17</div></section><section class="slide" data-index="3" data-slide-num="4">
+        <div class="slide-full-asset">
+          <iframe src="assets/ryan-dunderbot-ungoverned.html" title="DunderBot Open WebUI Chat Leak" class="full-asset-frame"
+            style="width:1600px; height:900px; transform:scale(0.800000);" loading="eager"></iframe>
+        </div>
+        <div class="slide-num-corner">4 / 17</div></section><section class="slide" data-index="4" data-slide-num="5">
+        <div class="slide-full-asset">
+          <img src="assets/ryan-no-governance-architecture.png" alt="No-Governance Confused Deputy Architecture" class="full-asset-img"/>
+        </div>
+        <div class="slide-num-corner">5 / 17</div></section><section class="slide" data-index="5" data-slide-num="6">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-emerald">COMPONENT 01 • INLINE RUNTIME CONTROL</span><h2>Component 1 — Inline OBO Identity &amp; OPA (Rego)</h2></div>
+          <div class="equation-banner">Effective Access  = &nbsp;<span class="eq-pill eq-blue">User OBO ACLs (Entra / OIDC)</span> &nbsp;∩&nbsp; <span class="eq-pill eq-emerald">Scoped Agent MCP Permissions</span></div>
+          <div class="split-grid" style="margin-top:16px; margin-bottom:14px;">
+            <div class="panel panel-control"><div class="panel-title">Hard Invariants at the Gateway</div><ul class="clean-list"><li><strong>Interactive agents:</strong> Exchange short-lived OBO tokens — never forward static admin keys to SharePoint.</li><li><strong>Background agents:</strong> Narrow dedicated workload identities + hard classification ceilings.</li><li><strong>Sensitivity labels &amp; live MCP:</strong> Enforce SharePoint labels pre-context; query <code>RESTRICTED</code> live to prevent ACL drift.</li><li><strong>Context taint &amp; egress blocks:</strong> Provenance tags mark untrusted OneDrive docs and block external writes.</li></ul></div>
+            <div class="panel panel-emerald"><div class="panel-title">Version-Controlled Policy: <code>runtime_opa.rego</code></div><pre class="code-box code-ok" style="font-size:13.8px; line-height:1.48;">package dundermifflin.ai.gateway
+import rego.v1
+
+<span class="c-emerald"># POLICY-ACL-02: Enforce clearance &lt;= user OBO level</span>
+rank := {&quot;PUBLIC&quot;: 0, &quot;INTERNAL&quot;: 1, &quot;RESTRICTED&quot;: 2}
+default allow_document := false
+allow_document if {
+  doc_lvl := rank[input.document.classification]
+  doc_lvl &lt;= rank[input.enduser.clearance]
+  input.mcp_tool in input.agent.declared_scopes
+}
+
+<span class="c-rose"># POLICY-EGRESS-04: Block tainted external writes</span>
+deny_tool_call contains &quot;POLICY-EGRESS-04&quot; if {
+  input.mcp_tool == &quot;email.send_external&quot;
+  input.context.contains_untrusted_doc == true
+}</pre></div>
+          </div>
+          
+        </div>
+        <div class="slide-num-corner">6 / 17</div></section><section class="slide" data-index="6" data-slide-num="7">
+        <div class="slide-full-asset">
+          <iframe src="assets/obo-envoy-opa-mcp-flow.html" title="Identity to SharePoint ACLs: OBO, Envoy/OPA, MCP and Microsoft Graph" class="full-asset-frame"
+            style="width:1600px; height:900px; transform:scale(0.800000);" loading="eager"></iframe>
+        </div>
+        <div class="slide-num-corner">7 / 17</div></section><section class="slide" data-index="7" data-slide-num="8">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-cyan">COMPONENT 02 • AI-SPECIFIC OPENTELEMETRY</span><h2>Component 2 — AI-Specific OpenTelemetry Visibility</h2></div>
+          <div class="bottom-strip" style="margin-top:14px; text-align:left; font-size:18px;"><strong>OpenTelemetry (OTel):</strong> Open-source, vendor-neutral standard for structured traces, logs, and metrics — extended for GenAI.</div>
+          <div class="split-grid" style="margin-top:16px; margin-bottom:14px;">
+            <div class="panel panel-muted"><div class="panel-title">What Standard APM Sees vs. AI-Specific OTel</div><pre class="code-box" style="font-size:13.5px; padding:10px 14px; margin-bottom:10px;">POST /api/v1/dunderbot/chat  200 OK  2,140ms</pre><pre class="code-box code-ok" style="font-size:13.2px; line-height:1.44; padding:11px 14px;">trace_id: 9f41c8a2  enduser.id: ryan.howard (intern)
+├─ opa.policy.eval  <span class="c-amber">FILTERED  POLICY-ACL-02 (9ms)</span>
+├─ mcp.sharepoint   source=/Ops/handbook.md  INTERNAL
+├─ gen_ai.chat      gemini-3.8-flash  cost=$0.08
+│  └─ gen_ai.usage  input_tokens=1,480  output_tokens=310
+├─ governance.dlp   <span class="c-amber">REDACTED  2 PII entities (22ms)</span>
+└─ otel.collector   <span class="c-emerald">transform/pii_scrub → BigQuery</span></pre><ul class="clean-list" style="font-size:15px; gap:9px; margin-top:4px;"><li><strong>Safety + Security in one schema:</strong> Links token cost and retry loops with user identity, shadow status, data classification, and OPA verdicts.</li><li><strong>Runtime proof over intent:</strong> Policy docs state what you intended; OTel GenAI spans prove exactly what happened at 2:14 PM Tuesday.</li></ul></div>
+            <div class="panel panel-control"><div class="panel-title">Prevent a Second PII Spill: OTel Collector Scrub</div><pre class="code-box" style="font-size:12.2px; line-height:1.4; padding:11px 14px; color:#a7f3d0;">processors:
+  transform/pii_scrub:
+    trace_statements:
+      - context: span
+        statements:
+          - replace_pattern(attributes[&quot;prompt.preview&quot;],
+              &quot;[\\w.%+-]+@[\\w.-]+\\.[a-zA-Z]{2,}&quot;, &quot;[EMAIL]&quot;)
+          - delete_key(attributes, &quot;gen_ai.prompt.raw&quot;)
+          - delete_key(attributes, &quot;gen_ai.completion.raw&quot;)
+exporters:
+  bigquery:
+    dataset: dunder_mifflin
+    table: otel_genai_spans</pre><ul class="clean-list" style="font-size:15px; gap:9px; margin-top:4px;"><li><strong>Never turn logs into a breach:</strong> Raw prompts routinely capture payroll figures, emails, employee IDs, and customer secrets.</li><li><strong>Scrub before storage:</strong> Mask preview metadata and drop raw prompt/completion payloads at the Collector edge before BigQuery or Postgres.</li></ul></div>
+          </div>
+          
+        </div>
+        <div class="slide-num-corner">8 / 17</div></section><section class="slide" data-index="8" data-slide-num="9">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-amber">COMPONENT 03 • ANALYTICS &amp; IMPROVEMENT PROGRAM</span><h2>Component 3 — Plain-Language Policies Translated to SQL</h2></div>
+          <div class="pipeline-row" style="margin:22px 0 18px;"><div class="pipe-step" style="border-top-color:var(--amber);"><div class="pipe-num" style="color:var(--amber);">01</div><h3>Plain-Language Rule</h3><p style="font-style:italic; color:#f8fafc;">“Alert whenever an unregistered shadow agent exceeds 20 tool retries in the last 7 days.”</p><ul class="clean-list" style="font-size:15.5px; gap:10px; margin-top:2px;"><li><strong>Human-authored intent:</strong> Legal, CISOs, and board leads define risk checks without writing SQL.</li><li><strong>Covers cost, access &amp; drift:</strong> Catch retry spikes, intern Finance/HR hits, or unused scopes.</li></ul><p style="font-size:16px; color:var(--muted); margin-top:auto;">Versioned alongside policy specs in Git.</p></div><div class="pipe-arrow">&rarr;</div><div class="pipe-step" style="border-top-color:var(--cyan);"><div class="pipe-num" style="color:var(--cyan);">02</div><h3>SQL Translation Layer</h3><pre class="code-box code-ok" style="font-size:12.4px; padding:12px;">SELECT gen_ai_agent_name,
+  SUM(tool_retry_count) AS retries,
+  ROUND(SUM(cost_usd), 2) AS cost
+FROM otel_genai_spans
+WHERE agent_registered = FALSE
+  AND span_date &gt;= CURRENT_DATE - 7
+GROUP BY 1 HAVING retries &gt; 20;</pre><ul class="clean-list" style="font-size:15px; gap:10px; margin-top:2px;"><li><strong>Draft once, run deterministically:</strong> Engineering reviews the SQL PR once, then schedules it hourly, daily, or weekly.</li></ul><p style="font-size:15.5px; color:var(--muted); margin-top:auto;">Runs on BigQuery, Postgres, or Snowflake for pennies.</p></div><div class="pipe-arrow">&rarr;</div><div class="pipe-step" style="border-top-color:var(--emerald);"><div class="pipe-num" style="color:var(--emerald);">03</div><h3>Weekly Action Loop</h3><ul class="clean-list" style="font-size:15.5px; gap:10px; margin-top:2px;"><li><strong>Cost &amp; Shadow AI:</strong> Quarantine runaway retry loops and cap <code>max_retries</code>.</li><li><strong>Attacks vs. Friction:</strong> Block injection egress; ship narrow read-only MCP tools for valid business blocks.</li><li><strong>Least-Privilege IAM:</strong> Revoke sensitive scopes with 0 calls over 7 days.</li></ul><p style="font-size:16px; color:var(--muted); margin-top:auto;">Zero LLM hallucinations on scheduled compliance checks.</p></div></div>
+          <div class="bottom-strip bottom-warn">Logs stop being a write-only compliance tax — they become the engine of a continuous improvement program.</div>
+        </div>
+        <div class="slide-num-corner">9 / 17</div></section><section class="slide" data-index="9" data-slide-num="10">
+    <div class="slide-inner demo-slide">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="demo-badge-lg">DEMO WALKTHROUGH &bull; 5 SNAPSHOTS &bull; 3-TAB CONTROL PLANE</div>
+        <button type="button" onclick="nextSlide()" class="demo-launch-btn demo-next-btn">Walk Through Demo Snapshots &rarr;</button>
+      </div>
+      <h1 class="demo-title">Live Demo — Dunder Mifflin AI Control Plane</h1>
+      <div class="demo-beats-grid beats-3"><div class="beat-card"><span class="beat-num">1</span><strong>1. Live Flow — Inline Control</strong><br/>Flip Ryan from OFF → ON: watch OPA drop <code>/Finance</code> &amp; <code>/HR</code>, inline DLP redact <code>/Ops</code>, and OTel spans stream to BigQuery.</div><div class="beat-card"><span class="beat-num">2</span><strong>2. Analytics — Visibility &amp; SQL</strong><br/>Spot Tuesday’s <code>880K</code> spike, compile a plain-language intern SharePoint rule catching Ryan live, and schedule it into BigQuery.</div><div class="beat-card"><span class="beat-num">3</span><strong>3. Improvement — Weekly Loop</strong><br/>Review scheduled rules (<code>Recyclops-Agent</code> burn, Staples PDF vs. Sales pricing, <code>Warehouse-Bot</code> scopes) and apply staged fixes live.</div></div>
+    </div>
+    <div class="slide-num-corner">10 / 17</div></section><section class="slide" data-index="10" data-slide-num="11">
+    <div class="slide-inner snapshot-slide">
+      <div class="slide-header snapshot-header">
+        <span class="tag tag-rose">DEMO 01 / 05 • LIVE FLOW (OFF)</span>
+        <h2>Governance OFF — The Ungoverned Leak</h2>
+      </div>
+      <div class="snapshot-frame">
+        <img src="assets/demo-snapshots/demo_01_live_off.png" alt="Governance OFF — The Ungoverned Leak" class="snapshot-img" />
+      </div>
+      <div class="bottom-strip snapshot-strip">SSO stops at the UI: backend drops Ryan’s JWT, queries SharePoint as <code>svc-dunderbot-reader</code>, and logs only <code>POST /chat 200 OK</code>.</div>
+    </div>
+    <div class="slide-num-corner">11 / 17</div></section><section class="slide" data-index="11" data-slide-num="12">
+    <div class="slide-inner snapshot-slide">
+      <div class="slide-header snapshot-header">
+        <span class="tag tag-emerald">DEMO 02 / 05 • LIVE FLOW (ON)</span>
+        <h2>Control Plane ON — Inline OPA, DLP &amp; OTel</h2>
+      </div>
+      <div class="snapshot-frame">
+        <img src="assets/demo-snapshots/demo_02_live_on.png" alt="Control Plane ON — Inline OPA, DLP &amp; OTel" class="snapshot-img" />
+      </div>
+      <div class="bottom-strip snapshot-strip">OBO + OPA drops <code>/Finance</code> &amp; <code>/HR</code> in 9ms pre-context, inline DLP redacts <code>/Ops</code> PII, and 5 scrubbed OTel spans stream to the warehouse.</div>
+    </div>
+    <div class="slide-num-corner">12 / 17</div></section><section class="slide" data-index="12" data-slide-num="13">
+    <div class="slide-inner snapshot-slide">
+      <div class="slide-header snapshot-header">
+        <span class="tag tag-cyan">DEMO 03 / 05 • ANALYTICS</span>
+        <h2>AI Visibility — Spend Spikes vs. Policy Verdicts</h2>
+      </div>
+      <div class="snapshot-frame">
+        <img src="assets/demo-snapshots/demo_03_analytics_overview.png" alt="AI Visibility — Spend Spikes vs. Policy Verdicts" class="snapshot-img" />
+      </div>
+      <div class="bottom-strip snapshot-strip">Structured OTel spans separate Tuesday’s <code>880K</code> shadow retry spike from 40 Sales pricing blocks and 14 OneDrive vendor PDF injections.</div>
+    </div>
+    <div class="slide-num-corner">13 / 17</div></section><section class="slide" data-index="13" data-slide-num="14">
+    <div class="slide-inner snapshot-slide">
+      <div class="slide-header snapshot-header">
+        <span class="tag tag-amber">DEMO 04 / 05 • POLICY STUDIO</span>
+        <h2>Plain-Language Policy → Deterministic SQL</h2>
+      </div>
+      <div class="snapshot-frame">
+        <img src="assets/demo-snapshots/demo_04_policy_to_sql.png" alt="Plain-Language Policy → Deterministic SQL" class="snapshot-img" />
+      </div>
+      <div class="bottom-strip snapshot-strip">Governance leads write intent in plain English; Git-reviewed deterministic SQL previews live and flags Ryan’s trace in row 1.</div>
+    </div>
+    <div class="slide-num-corner">14 / 17</div></section><section class="slide" data-index="14" data-slide-num="15">
+    <div class="slide-inner snapshot-slide">
+      <div class="slide-header snapshot-header">
+        <span class="tag tag-emerald">DEMO 05 / 05 • IMPROVEMENT</span>
+        <h2>Weekly Improvement Loop — 3 / 3 Fleet Remediations Applied</h2>
+      </div>
+      <div class="snapshot-frame">
+        <img src="assets/demo-snapshots/demo_05_improvement_hardened.png" alt="Weekly Improvement Loop — 3 / 3 Fleet Remediations Applied" class="snapshot-img" />
+      </div>
+      <div class="bottom-strip snapshot-strip">All 3 loops closed: <code>Recyclops-Agent</code> quarantined, scoped <code>sales.pricing.read</code> MCP tool published, and unused <code>Warehouse-Bot</code> scopes revoked.</div>
+    </div>
+    <div class="slide-num-corner">15 / 17</div></section><section class="slide" data-index="15" data-slide-num="16">
+        <div class="slide-inner">
+          <div class="slide-header"><span class="tag tag-emerald">TOMORROW-MORNING EXECUTION CADENCE</span><h2>Your Tomorrow-Morning Playbook</h2></div>
+          <div class="three-col"><div class="card card-cyan"><div class="big-step">WEEK 1</div><h3>Instrument One Pilot</h3><p>Put one thin gateway in front of your most active agent, add an OTel Collector with PII scrubbing, and stream GenAI spans into your data warehouse.</p></div><div class="card card-emerald"><div class="big-step">WEEK 2</div><h3>Kill One God-Mode Key</h3><p>Replace your highest-risk shared SharePoint/OneDrive service account with OBO identity propagation and git-versioned OPA Rego ACLs.</p></div><div class="card card-amber"><div class="big-step">FRIDAYS</div><h3>Run 3 Plain-Language SQL Rules</h3><p>Review retry &amp; shadow spend spikes, convert recurring legitimate ACL denials into scoped MCP tools, and revoke scopes with 0 calls.</p></div></div>
+          <div class="bottom-strip">Start thin — works for a 30-person startup and a 30,000-person regulated enterprise alike.</div>
+        </div>
+        <div class="slide-num-corner">16 / 17</div></section><section class="slide" data-index="16" data-slide-num="17">
+        <div class="slide-inner closing-slide" style="">
+          <div class="eyebrow" style="color:var(--emerald);">FROM PRINCIPLES TO RUNTIME OPERATIONS</div>
+          <div class="closing-quote">“Don’t just promise trust — <span>instrument it.</span><br/>Governance isn’t a gate; it’s your playbook.”</div>
+          <div class="closing-meta">
+            <strong>Brett Tackaberry</strong> &bull; Principal Architect, Google Cloud • AGIV INDUSTRIES v3
+          </div>
+          <div class="qa-seed-row">
+            <span class="qa-pill">Questions?</span>
+            <span class="qa-topic">SharePoint ACL drift</span><span class="qa-topic">Unattended background agents</span><span class="qa-topic">OTel PII scrubbing</span><span class="qa-topic">Plain-language policy → SQL</span>
+          </div>
+        </div>
+        <div class="slide-num-corner">17 / 17</div></section>
+      </div>
+    </main>
+
+    <footer class="control-bar" aria-label="Slide controls">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="bar-left">
+        <span class="bar-title" id="barTitle">AGIV Industries v3 &bull; Brett Tackaberry</span>
+      </div>
+      <div class="bar-center">
+        <button type="button" class="bar-btn" id="prevBtn" onclick="prevSlide()" aria-label="Previous slide">&larr; Prev</button>
+        <span class="bar-counter" id="barCounter">1 / 17</span>
+        <button type="button" class="bar-btn" id="nextBtn" onclick="nextSlide()" aria-label="Next slide">Next &rarr;</button>
+      </div>
+      <div class="bar-right">
+        <button type="button" class="bar-btn" onclick="toggleOverview()" title="Slide Overview (O)">Overview</button>
+        <button type="button" class="bar-btn" onclick="toggleFullscreen()" title="Fullscreen (F)">Fullscreen</button>
+        <a class="bar-link bar-pdf" href="agiv-responsible-ai-slides.pdf" target="_blank" rel="noopener" title="Open or download PDF">PDF &darr;</a>
+      </div>
+    </footer>
+  </div>
+
+  <div class="ov-modal" id="ovModal">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="font-size:20px; color:var(--cyan);">Slide Overview &mdash; After the Prototype — Instrumenting Enterprise AI Trust (17 Slides)</h2>
+      <button type="button" class="bar-btn" onclick="toggleOverview()">Close (Esc)</button>
+    </div>
+    <div class="ov-grid"><button type="button" class="ov-card" onclick="jumpFromOverview(0)"><div class="ov-num">Slide 1 &bull; Hero</div><div class="ov-title">After the Prototype — Instrumenting Enterprise AI Trust</div><div class="ov-msg">Who I am &amp; tonight&#x27;s premise: running 40 agents against real company data.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(1)"><div class="ov-num">Slide 2 &bull; Context</div><div class="ov-title">Why We&#x27;re Doing This — The Production Trust Wall</div><div class="ov-msg">Why we&#x27;re doing this: trust under stress unlocks real adoption and speed.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(2)"><div class="ov-num">Slide 3 &bull; SVG Diagram</div><div class="ov-title">Three Takeaways — One Connected Operating Loop</div><div class="ov-msg">The 3 components upfront as one connected operating loop.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(3)"><div class="ov-num">Slide 4 &bull; Live HTML</div><div class="ov-title">What Happens Without Them — Meet DunderBot</div><div class="ov-msg">What breaks without them: Ryan logs into DunderBot and gets leaked payroll &amp; HR.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(4)"><div class="ov-num">Slide 5 &bull; Asset PNG</div><div class="ov-title">Under the Hood — The No-Governance Confused Deputy</div><div class="ov-msg">How it happened: dropped JWT → `svc-dunderbot-reader`, flat SharePoint, blind `200 OK`.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(5)"><div class="ov-num">Slide 6 &bull; Code + Split</div><div class="ov-title">Component 1 — Inline OBO Identity &amp; OPA (Rego)</div><div class="ov-msg">Inline control: OPA Rego enforces sensitivity labels, ACLs &amp; tainted egress.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(6)"><div class="ov-num">Slide 7 &bull; Live HTML</div><div class="ov-title">Under the Hood — OBO, Envoy / OPA, MCP &amp; SharePoint ACLs</div><div class="ov-msg">End-to-end wire path: Entra OBO + stateless OPA + SharePoint native ACLs.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(7)"><div class="ov-num">Slide 8 &bull; Code + Split</div><div class="ov-title">Component 2 — AI-Specific OpenTelemetry Visibility</div><div class="ov-msg">Runtime visibility: capture Safety &amp; Security while scrubbing PII pre-warehouse.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(8)"><div class="ov-num">Slide 9 &bull; Flow Diagram</div><div class="ov-title">Component 3 — Plain-Language Policies Translated to SQL</div><div class="ov-msg">Continuous improvement: Legal/CISO intent reviewed once in Git, run deterministically.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(9)"><div class="ov-num">Slide 10 &bull; Demo Overview</div><div class="ov-title">Live Demo — Dunder Mifflin AI Control Plane</div><div class="ov-msg">5-minute Dunder Mifflin proof: Live Flow → Analytics → Improvement.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(10)"><div class="ov-num">Slide 11 &bull; Demo Snapshot</div><div class="ov-title">Governance OFF — The Ungoverned Leak</div><div class="ov-msg">Ryan queries DunderBot without OBO or OPA: Finance payroll &amp; HR memo leak while APM sees only 200 OK.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(11)"><div class="ov-num">Slide 12 &bull; Demo Snapshot</div><div class="ov-title">Control Plane ON — Inline OPA, DLP &amp; OTel</div><div class="ov-msg">OBO + OPA drops /Finance &amp; /HR in 9ms pre-context, inline DLP redacts /Ops, and 5 scrubbed OTel spans stream to the warehouse.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(12)"><div class="ov-num">Slide 13 &bull; Demo Snapshot</div><div class="ov-title">AI Visibility — Spend Spikes vs. Policy Verdicts</div><div class="ov-msg">7-day OTel rollup exposes Tuesday&#x27;s 880K shadow retry spike alongside 40 Sales pricing blocks vs. 14 OneDrive PDF injections.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(13)"><div class="ov-num">Slide 14 &bull; Demo Snapshot</div><div class="ov-title">Plain-Language Policy → Deterministic SQL</div><div class="ov-msg">Legal/HR writes plain English; Git-reviewed deterministic SQL runs in milliseconds and catches Ryan&#x27;s live trace in row 1.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(14)"><div class="ov-num">Slide 15 &bull; Demo Snapshot</div><div class="ov-title">Weekly Improvement Loop — 3 / 3 Fleet Remediations Applied</div><div class="ov-msg">Recyclops-Agent quarantined, scoped sales.pricing.read MCP tool published, and unused Warehouse-Bot scopes revoked.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(15)"><div class="ov-num">Slide 16 &bull; Playbook</div><div class="ov-title">Your Tomorrow-Morning Playbook</div><div class="ov-msg">Concrete tomorrow-morning rollout for startups and regulated enterprises alike.</div></button><button type="button" class="ov-card" onclick="jumpFromOverview(16)"><div class="ov-num">Slide 17 &bull; Closing</div><div class="ov-title">Don&#x27;t Just Promise Trust — Instrument It</div><div class="ov-msg">Signature ORAI→AGIV landing + balanced practitioner Q&amp;A launchpad.</div></button></div>
+  </div>
+
+  <script>
+    const slideEls = Array.from(document.querySelectorAll('.slide'));
+    let currentIndex = 0;
+
+    function scaleViewport() {
+      const stage = document.getElementById('stageArea');
+      const vp = document.getElementById('deckViewport');
+      const availW = Math.max(320, stage.clientWidth - 20);
+      const availH = Math.max(180, stage.clientHeight - 12);
+      const scale = Math.min(availW / 1280, availH / 720);
+      vp.style.transform = `scale(${scale})`;
+    }
+
+    function showSlide(idx) {
+      currentIndex = Math.max(0, Math.min(slideEls.length - 1, idx));
+      slideEls.forEach((el, i) => el.classList.toggle('active', i === currentIndex));
+      const num = currentIndex + 1;
+      document.getElementById('barCounter').innerText = `${num} / ${slideEls.length}`;
+      document.getElementById('prevBtn').disabled = currentIndex === 0;
+      document.getElementById('nextBtn').disabled = currentIndex === slideEls.length - 1;
+      document.getElementById('progressFill').style.width = `${(num / slideEls.length) * 100}%`;
+      const targetHash = `#slide-${num}`;
+      if (window.location.hash !== targetHash) {
+        history.replaceState(null, '', targetHash);
+      }
+    }
+
+    function applyHashSlide() {
+      const m = window.location.hash.match(/^#slide-(\d+)$/);
+      if (m) {
+        const target = parseInt(m[1], 10) - 1;
+        if (target !== currentIndex) showSlide(target);
+      }
+    }
+
+    function nextSlide() { showSlide(currentIndex + 1); }
+    function prevSlide() { showSlide(currentIndex - 1); }
+    function toggleOverview() { document.getElementById('ovModal').classList.toggle('open'); }
+    function jumpFromOverview(idx) { toggleOverview(); showSlide(idx); }
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    }
+
+    function handleKeyCode(code, preventDefaultFn) {
+      if (['ArrowRight', 'Space', 'PageDown'].includes(code)) { if (preventDefaultFn) preventDefaultFn(); nextSlide(); }
+      else if (['ArrowLeft', 'PageUp'].includes(code)) { if (preventDefaultFn) preventDefaultFn(); prevSlide(); }
+      else if (code === 'KeyO') { toggleOverview(); }
+      else if (code === 'KeyF') { toggleFullscreen(); }
+      else if (code === 'Escape') { document.getElementById('ovModal').classList.remove('open'); }
+      else if (code === 'Home') { showSlide(0); }
+      else if (code === 'End') { showSlide(slideEls.length - 1); }
+    }
+
+    window.addEventListener('resize', scaleViewport);
+    window.addEventListener('hashchange', applyHashSlide);
+    window.addEventListener('keydown', (e) => handleKeyCode(e.code, () => e.preventDefault()));
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'deck-key' && typeof e.data.code === 'string') {
+        handleKeyCode(e.data.code, null);
+      }
+    });
+
+    // Touch swipe navigation for phones/tablets
+    let touchStartX = 0;
+    const stageEl = document.getElementById('stageArea');
+    stageEl.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+    stageEl.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 48) {
+        if (dx < 0) nextSlide();
+        else prevSlide();
+      }
+    }, { passive: true });
+
+    scaleViewport();
+    const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+    showSlide(hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0);
+  </script>
+</body>
+</html>

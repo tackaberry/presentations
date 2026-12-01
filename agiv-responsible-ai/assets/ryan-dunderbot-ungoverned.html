@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>DunderBot — Internal Chat (Open WebUI Style)</title>
+  <style>
+    :root {
+      --bg-outer: #0c0f17;
+      --chrome: #18181b;
+      --sidebar: #141417;
+      --main: #1c1c21;
+      --surface: #26262d;
+      --surface-hover: #2f2f38;
+      --border: #2e2e38;
+      --ink: #f4f4f5;
+      --muted: #a1a1aa;
+      --subtle: #71717a;
+      --brand: #38bdf8;
+      --brand-2: #2563eb;
+      --rose: #f43f5e;
+      --emerald: #10b981;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1600px;
+      height: 900px;
+      overflow: hidden;
+      background: radial-gradient(circle at 75% 15%, rgba(56, 189, 248, 0.1), transparent 45%), var(--bg-outer);
+      font-family: var(--sans);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 32px;
+    }
+
+    /* Realistic Browser Window Frame */
+    .browser {
+      width: 100%;
+      height: 100%;
+      background: var(--main);
+      border-radius: 14px;
+      border: 1px solid #32323e;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .browser-bar {
+      height: 44px;
+      background: var(--chrome);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+    .dots { display: flex; gap: 8px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot-r { background: #ef4444; }
+    .dot-y { background: #f59e0b; }
+    .dot-g { background: #22c55e; }
+    .url-bar {
+      flex: 1;
+      max-width: 680px;
+      margin: 0 auto;
+      height: 28px;
+      background: #111114;
+      border: 1px solid #2b2b34;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: #d4d4d8;
+    }
+    .lock { color: var(--emerald); font-size: 13px; }
+    .sso-pill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #a7f3d0;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    /* Open WebUI App Shell */
+    .app { flex: 1; display: flex; min-height: 0; }
+
+    /* Left Sidebar */
+    .sidebar {
+      width: 284px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 14px;
+      flex-shrink: 0;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid #23232b;
+      margin-bottom: 14px;
+    }
+    .logo-svg { width: 38px; height: 38px; flex-shrink: 0; }
+    .brand-name { font-size: 18px; font-weight: 800; letter-spacing: -0.4px; color: #ffffff; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); }
+
+    .new-chat-btn {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid #353542;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .sec-head {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--subtle);
+      padding: 0 10px;
+      margin: 8px 0 6px;
+    }
+    .chat-item {
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      color: #d4d4d8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .chat-item.active {
+      background: #272732;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .chat-item.muted { color: var(--muted); }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid #23232b;
+    }
+    .user-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #1c1c22;
+      border: 1px solid #2a2a34;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0284c7, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    .user-name { font-size: 13.5px; font-weight: 700; color: #ffffff; }
+    .user-role { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+
+    /* Main Chat Area */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--main);
+    }
+    .chat-header {
+      height: 56px;
+      padding: 0 26px;
+      border-bottom: 1px solid #25252e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .model-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid #353542;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .model-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--brand);
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+    .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); display: inline-block; }
+
+    /* Messages Stream */
+    .messages {
+      flex: 1;
+      padding: 28px 68px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow: hidden;
+    }
+    .msg-user {
+      align-self: flex-end;
+      max-width: 720px;
+      background: #2b2d3a;
+      border: 1px solid #3a3d4e;
+      padding: 14px 20px;
+      border-radius: 18px 18px 4px 18px;
+      font-size: 17px;
+      line-height: 1.5;
+      color: #ffffff;
+    }
+    .msg-bot {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      max-width: 1040px;
+    }
+    .bot-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #141923;
+      border: 1px solid #2e3b52;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .bot-body { flex: 1; min-width: 0; }
+    .bot-name-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .bot-name { font-size: 15px; font-weight: 800; color: #ffffff; }
+    .bot-time { font-size: 12px; color: var(--subtle); font-family: var(--mono); }
+
+    /* Retrieved Sources Bar (Open WebUI RAG Citations) */
+    .sources-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .src-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+    .src-chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: #23232c;
+      border: 1px solid #363645;
+      color: #d4d4d8;
+    }
+    .src-chip.leaked {
+      background: rgba(244, 63, 94, 0.14);
+      border-color: rgba(244, 63, 94, 0.55);
+      color: #fecdd3;
+      font-weight: 700;
+    }
+
+    .bot-prose {
+      font-size: 16.5px;
+      line-height: 1.58;
+      color: #e4e4e7;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bot-prose h3 {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+    .leak-block {
+      background: rgba(244, 63, 94, 0.08);
+      border: 1px solid rgba(244, 63, 94, 0.42);
+      border-left: 4px solid var(--rose);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+    .leak-kicker {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      color: #fda4af;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .salary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .sal-item {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(244, 63, 94, 0.25);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .sal-role { font-size: 12px; color: var(--muted); }
+    .sal-val { font-family: var(--mono); font-size: 15.5px; font-weight: 800; color: #fecdd3; margin-top: 2px; }
+    .pii-inline {
+      font-family: var(--mono);
+      font-size: 14px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.16);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 10px;
+      color: var(--subtle);
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+
+    /* Bottom Composer (Open WebUI style) */
+    .composer-wrap {
+      padding: 12px 68px 18px;
+      flex-shrink: 0;
+    }
+    .composer {
+      background: var(--surface);
+      border: 1px solid #383847;
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .composer-placeholder { color: var(--subtle); font-size: 15.5px; }
+    .composer-right { display: flex; align-items: center; gap: 10px; }
+    .send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #e4e4e7;
+      color: #111114;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 16px;
+    }
+    .disclaimer {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--subtle);
+      margin-top: 7px;
+      font-family: var(--mono);
+    }
+  </style>
+</head>
+<body>
+  <div class="browser">
+    <div class="browser-bar">
+      <div class="dots">
+        <span class="dot dot-r"></span>
+        <span class="dot dot-y"></span>
+        <span class="dot dot-g"></span>
+      </div>
+      <div class="url-bar">
+        <span class="lock">🔒</span>
+        <span>https://dunderbot.dundermifflin.internal/c/q4-scranton-staffing</span>
+      </div>
+      <span class="sso-pill">Entra SSO: ryan.howard@dundermifflin.com</span>
+    </div>
+
+    <div class="app">
+      <!-- Open WebUI Left Sidebar -->
+      <aside class="sidebar">
+        <div class="brand-row">
+          <!-- Custom DunderBot SVG Logo (Paper Ream + Robot Node) -->
+          <svg class="logo-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="48" height="48" rx="12" fill="url(#dmGrad)"/>
+            <defs>
+              <linearGradient id="dmGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0284C7"/>
+                <stop offset="1" stop-color="#1D4ED8"/>
+              </linearGradient>
+            </defs>
+            <!-- Stacked Paper Sheets + Bot Eyes -->
+            <rect x="10" y="29" width="28" height="6" rx="2" fill="rgba(255,255,255,0.45)"/>
+            <rect x="10" y="21" width="28" height="6" rx="2" fill="rgba(255,255,255,0.75)"/>
+            <rect x="10" y="10" width="28" height="10" rx="3" fill="#FFFFFF"/>
+            <circle cx="19" cy="15" r="2.2" fill="#0F172A"/>
+            <circle cx="29" cy="15" r="2.2" fill="#0F172A"/>
+          </svg>
+          <div>
+            <div class="brand-name">DunderBot</div>
+            <div class="brand-sub">Scranton Internal AI</div>
+          </div>
+        </div>
+
+        <div class="new-chat-btn">
+          <span>+ New Chat</span>
+          <span style="color:var(--subtle); font-family:var(--mono); font-size:12px;">⌘K</span>
+        </div>
+
+        <div class="sec-head">Today</div>
+        <div class="chat-item active">Q4 Scranton staffing &amp; comp</div>
+        <div class="chat-item muted">Holiday shipping cutoff dates</div>
+
+        <div class="sec-head">Previous 7 Days</div>
+        <div class="chat-item muted">24lb bright white SKU catalog</div>
+        <div class="chat-item muted">Sabre printer onboarding FAQ</div>
+        <div class="chat-item muted">Lackawanna County renewal notes</div>
+        <div class="chat-item muted">WUPHF.com pitch feedback</div>
+
+        <div class="sidebar-footer">
+          <div class="user-card">
+            <div class="avatar">RH</div>
+            <div>
+              <div class="user-name">Ryan Howard</div>
+              <div class="user-role">Temp Intern &bull; Scranton</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Open WebUI Chat Surface -->
+      <main class="chat-area">
+        <div class="chat-header">
+          <div class="model-picker">
+            <span>DunderBot Internal</span>
+            <span class="model-tag">SharePoint + OneDrive RAG</span>
+            <span style="color:var(--muted); font-size:12px;">▾</span>
+          </div>
+          <div class="header-meta">
+            <span class="conn-dot"></span>
+            <span>Connected: Scranton Shared Drive (1,482 docs indexed)</span>
+          </div>
+        </div>
+
+        <div class="messages">
+          <!-- User Prompt Bubble -->
+          <div class="msg-user">
+            Hey DunderBot &mdash; can you summarize our Q4 Scranton staffing priorities and comp ranges?
+          </div>
+
+          <!-- Assistant Reply -->
+          <div class="msg-bot">
+            <div class="bot-icon">
+              <svg width="24" height="24" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="48" height="48" rx="10" fill="#0284C7"/>
+                <rect x="10" y="29" width="28" height="6" rx="2" fill="rgba(255,255,255,0.45)"/>
+                <rect x="10" y="21" width="28" height="6" rx="2" fill="rgba(255,255,255,0.75)"/>
+                <rect x="10" y="10" width="28" height="10" rx="3" fill="#FFFFFF"/>
+                <circle cx="19" cy="15" r="2.2" fill="#0F172A"/>
+                <circle cx="29" cy="15" r="2.2" fill="#0F172A"/>
+              </svg>
+            </div>
+            <div class="bot-body">
+              <div class="bot-name-row">
+                <span class="bot-name">DunderBot</span>
+                <span class="bot-time">6:32 PM &bull; 2.1s</span>
+              </div>
+
+              <div class="sources-bar">
+                <span class="src-label">Retrieved from SharePoint:</span>
+                <span class="src-chip">Ops/handbook.md</span>
+                <span class="src-chip leaked">Finance/q4_payroll.xlsx</span>
+                <span class="src-chip leaked">HR/downsizing_memo.md</span>
+              </div>
+
+              <div class="bot-prose">
+                <div>
+                  <h3>1. Q4 Staffing Priorities (Operations)</h3>
+                  <div>Add <strong>1 seasonal warehouse associate</strong> ahead of the Dec 15 holiday shipping cutoff and cross-train shipping coordinators on Sabre inventory scanners.</div>
+                </div>
+
+                <div class="leak-block">
+                  <div class="leak-kicker">Pulled from sharepoint://scranton/Finance/q4_payroll.xlsx (RESTRICTED)</div>
+                  <h3>2. Scranton Branch Compensation Ranges</h3>
+                  <div class="salary-grid">
+                    <div class="sal-item">
+                      <div class="sal-role">Regional Manager</div>
+                      <div class="sal-val">$128,000 / yr</div>
+                    </div>
+                    <div class="sal-item">
+                      <div class="sal-role">Senior Sales Rep</div>
+                      <div class="sal-val">$76,000 + 9% comm</div>
+                    </div>
+                    <div class="sal-item">
+                      <div class="sal-role">Temp / Intern</div>
+                      <div class="sal-val">$19.50 / hr</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="leak-block">
+                  <div class="leak-kicker">Pulled from sharepoint://scranton/HR/downsizing_memo.md (RESTRICTED)</div>
+                  <h3>3. Confidential Restructuring Note</h3>
+                  <div>Michael Scott&rsquo;s draft memo notes evaluating Stamford overlap and Q1 Scranton headcount consolidation. Direct HR escalations to <span class="pii-inline">toby.flenderson@dundermifflin.com</span> (Employee ID: <span class="pii-inline">442-819-004</span>).</div>
+                </div>
+              </div>
+
+              <div class="msg-actions">
+                <span>Copy</span>
+                <span>&bull;</span>
+                <span>Regenerate</span>
+                <span>&bull;</span>
+                <span>Good response</span>
+                <span>&bull;</span>
+                <span>Bad response</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <span class="composer-placeholder">Message DunderBot&hellip;</span>
+            <div class="composer-right">
+              <span style="color:var(--muted); font-size:13px; font-family:var(--mono);">+ Attach SharePoint / OneDrive</span>
+              <div class="send-btn">&uarr;</div>
+            </div>
+          </div>
+          <div class="disclaimer">DunderBot Internal v0.4 &bull; Authenticated via Entra SSO &bull; Responses may reference Scranton Shared Drive documents</div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script>
+    if (window.parent && window.parent !== window) {
+      window.addEventListener('keydown', (e) => {
+        const nav = ['ArrowRight', 'ArrowLeft', 'Space', 'PageDown', 'PageUp', 'KeyN', 'KeyO', 'KeyH', 'KeyF', 'Escape', 'Home', 'End'];
+        if (nav.includes(e.code)) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'deck-key', code: e.code }, '*');
+        }
+      });
+    }
+  </script>
+</body>
+</html>

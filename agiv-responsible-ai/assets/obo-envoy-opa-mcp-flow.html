@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Governed Identity &amp; Policy Path — OBO, Envoy/OPA, MCP &amp; SharePoint ACLs</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #2a3952;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a855f7;
+      --mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1600px;
+      height: 900px;
+      overflow: hidden;
+      background: radial-gradient(circle at 82% 16%, rgba(16, 185, 129, 0.13), transparent 46%),
+                  radial-gradient(circle at 18% 84%, rgba(56, 189, 248, 0.10), transparent 46%),
+                  var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+    .canvas {
+      width: 1600px;
+      height: 900px;
+      padding: 44px 56px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+    .eyebrow {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 40px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.12; }
+    .subtitle { font-size: 19px; color: var(--muted); margin-top: 6px; }
+    .company-badge {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      color: #cbd5e1;
+      background: var(--surface);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 10px 16px;
+      border-radius: 10px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .company-badge strong { color: var(--emerald); display: block; font-size: 15px; margin-bottom: 2px; }
+
+    .diagram-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 14px 0 12px;
+    }
+    svg.arch { width: 100%; height: 100%; }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .ctrl-card {
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-top: 3px solid var(--emerald);
+      border-radius: 10px;
+      padding: 13px 16px;
+    }
+    .ctrl-card.tone-cyan { border-top-color: var(--cyan); }
+    .ctrl-card.tone-amber { border-top-color: var(--amber); }
+    .ctrl-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--emerald);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .ctrl-card.tone-cyan .ctrl-num { color: var(--cyan); }
+    .ctrl-card.tone-amber .ctrl-num { color: var(--amber); }
+    .ctrl-title { font-size: 16.5px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+    .ctrl-desc { font-size: 13.5px; color: #cbd5e1; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="header">
+      <div>
+        <div class="eyebrow">COMPONENT 01 IN DEPTH &bull; GOVERNED RUNTIME PATH</div>
+        <h1>Identity to SharePoint ACLs: OBO, Envoy / OPA &amp; MCP</h1>
+        <div class="subtitle">User identity flows end-to-end without static admin keys &mdash; and OPA enforces agent rules on Cloud Run, VMs, or K8s.</div>
+      </div>
+      <div class="company-badge">
+        <strong>DunderBot &bull; Governed Path</strong>
+        Governance ON &bull; No K8s Required
+      </div>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg class="arch" viewBox="0 0 1488 532" role="img" aria-label="Identity to SharePoint ACLs via OBO, Envoy, OPA, MCP, and Microsoft Graph">
+        <defs>
+          <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 1 L10 5 L0 9 z" fill="#10b981"/>
+          </marker>
+          <marker id="arr-cy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 1 L10 5 L0 9 z" fill="#38bdf8"/>
+          </marker>
+          <marker id="arr-am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 1 L10 5 L0 9 z" fill="#f59e0b"/>
+          </marker>
+          <marker id="arr-am-rev" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M10 1 L0 5 L10 9 z" fill="#f59e0b"/>
+          </marker>
+          <marker id="arr-vi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 1 L10 5 L0 9 z" fill="#a855f7"/>
+          </marker>
+          <marker id="arr-vi-rev" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M10 1 L0 5 L10 9 z" fill="#a855f7"/>
+          </marker>
+        </defs>
+
+        <!-- ZONE 1: CALLER & CLIENT -->
+        <rect x="6" y="14" width="222" height="504" rx="14" fill="rgba(16,185,129,0.05)" stroke="rgba(16,185,129,0.34)" stroke-dasharray="6 5"/>
+        <text x="117" y="40" fill="#10b981" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">1. CALLING IDENTITY</text>
+
+        <!-- ZONE 2: GATEWAY, OPA & MCP -->
+        <rect x="252" y="14" width="606" height="504" rx="14" fill="rgba(56,189,248,0.05)" stroke="rgba(56,189,248,0.38)" stroke-dasharray="6 5"/>
+        <text x="555" y="40" fill="#38bdf8" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">2. AI / MCP GATEWAY, INLINE OPA &amp; OBO EXCHANGE</text>
+
+        <!-- ZONE 3: MICROSOFT GRAPH & SHAREPOINT NATIVE ACLs -->
+        <rect x="882" y="14" width="600" height="504" rx="14" fill="rgba(16,185,129,0.05)" stroke="rgba(16,185,129,0.38)" stroke-dasharray="6 5"/>
+        <text x="1182" y="40" fill="#10b981" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">3. MICROSOFT GRAPH &amp; SHAREPOINT NATIVE ACLs</text>
+
+        <!-- NODE 1: RYAN + DUNDERBOT UI -->
+        <rect x="24" y="88" width="186" height="200" rx="12" fill="#111827" stroke="#10b981" stroke-width="2.5"/>
+        <text x="117" y="124" fill="#f8fafc" font-size="20" font-weight="800" text-anchor="middle">Ryan Howard</text>
+        <text x="117" y="149" fill="#94a3b8" font-size="14" text-anchor="middle">DunderBot Chat UI</text>
+        <rect x="38" y="166" width="158" height="30" rx="6" fill="rgba(16,185,129,0.16)"/>
+        <text x="117" y="186" fill="#a7f3d0" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">Entra OIDC JWT ✓</text>
+        <text x="117" y="220" fill="#cbd5e1" font-family="monospace" font-size="12" text-anchor="middle">role: intern</text>
+        <text x="117" y="240" fill="#cbd5e1" font-family="monospace" font-size="12" text-anchor="middle">clearance: INTERNAL</text>
+        <text x="117" y="270" fill="#94a3b8" font-size="13" text-anchor="middle">&ldquo;Q4 staffing &amp; comp?&rdquo;</text>
+
+        <!-- ARROW 1 -> 2 -->
+        <line x1="210" y1="188" x2="274" y2="188" stroke="#10b981" stroke-width="3" marker-end="url(#arr-em)"/>
+        <text x="242" y="176" fill="#a7f3d0" font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">Bearer</text>
+        <text x="242" y="207" fill="#a7f3d0" font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">JWT</text>
+
+        <!-- NODE 2: ENVOY AI / MCP GATEWAY -->
+        <rect x="284" y="76" width="248" height="216" rx="12" fill="#111827" stroke="#38bdf8" stroke-width="2.5"/>
+        <text x="408" y="109" fill="#38bdf8" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">ENVOY AI / MCP GATEWAY</text>
+        <text x="408" y="138" fill="#f8fafc" font-size="21" font-weight="800" text-anchor="middle">MCP Proxy</text>
+        <text x="408" y="169" fill="#cbd5e1" font-size="14" text-anchor="middle">&bull; Validates user OIDC JWT</text>
+        <text x="408" y="195" fill="#cbd5e1" font-size="14" text-anchor="middle">&bull; Intercepts MCP tools/call</text>
+        <text x="408" y="221" fill="#cbd5e1" font-size="14" text-anchor="middle">&bull; Tracks untrusted doc taint</text>
+        <rect x="306" y="242" width="204" height="32" rx="7" fill="rgba(56,189,248,0.14)" stroke="rgba(56,189,248,0.4)"/>
+        <text x="408" y="263" fill="#7dd3fc" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">Emits OTel GenAI Spans</text>
+
+        <!-- BIDIRECTIONAL ARROW: ENVOY <-> OPA -->
+        <line x1="408" y1="296" x2="408" y2="346" stroke="#f59e0b" stroke-width="2.8" marker-start="url(#arr-am-rev)" marker-end="url(#arr-am)"/>
+        <rect x="328" y="308" width="160" height="24" rx="12" fill="#0b1120" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="408" y="324" fill="#fcd34d" font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">ext_authz (1–5ms)</text>
+
+        <!-- NODE 2B: OPA REGO -->
+        <rect x="284" y="356" width="248" height="142" rx="12" fill="#171923" stroke="#f59e0b" stroke-width="2.5"/>
+        <text x="408" y="384" fill="#f59e0b" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">OPA (REGO) &bull; BINARY / WASM</text>
+        <text x="408" y="411" fill="#f8fafc" font-size="18.5" font-weight="800" text-anchor="middle">Inline Policy Engine</text>
+        <text x="408" y="438" fill="#cbd5e1" font-size="13.5" text-anchor="middle">&bull; User &cap; Agent scope ceiling</text>
+        <text x="408" y="460" fill="#cbd5e1" font-size="13.5" text-anchor="middle">&bull; Sensitivity labels + taint egress</text>
+        <text x="408" y="484" fill="#fcd34d" font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">Cloud Run / VM / K8s Sidecar</text>
+
+        <!-- ARROW 2 -> 3 -->
+        <line x1="532" y1="188" x2="584" y2="188" stroke="#38bdf8" stroke-width="3" marker-end="url(#arr-cy)"/>
+        <text x="558" y="176" fill="#7dd3fc" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">ALLOW</text>
+        <text x="558" y="207" fill="#7dd3fc" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">+ JWT</text>
+
+        <!-- NODE 3: SHAREPOINT MCP SERVER -->
+        <rect x="594" y="76" width="244" height="216" rx="12" fill="#111827" stroke="#38bdf8" stroke-width="2.5"/>
+        <text x="716" y="109" fill="#38bdf8" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">SCOPED TOOL WRAPPER</text>
+        <text x="716" y="138" fill="#f8fafc" font-size="20.5" font-weight="800" text-anchor="middle">SharePoint MCP</text>
+        <text x="716" y="167" fill="#cbd5e1" font-size="14" text-anchor="middle">OAuth 2.1 MCP Server</text>
+        <rect x="614" y="186" width="204" height="44" rx="8" fill="rgba(168,85,247,0.16)" stroke="#a855f7"/>
+        <text x="716" y="206" fill="#e9d5ff" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">Entra OBO Exchange</text>
+        <text x="716" y="222" fill="#d8b4fe" font-family="monospace" font-size="11.5" text-anchor="middle">RFC 8693 Token Swap</text>
+        <text x="716" y="256" fill="#cbd5e1" font-size="13" text-anchor="middle">Exposes narrow read tools</text>
+        <text x="716" y="275" fill="#94a3b8" font-family="monospace" font-size="12" text-anchor="middle">(sharepoint.ops.read)</text>
+
+        <!-- BIDIRECTIONAL ARROW: MCP <-> ENTRA ID -->
+        <line x1="716" y1="296" x2="716" y2="346" stroke="#a855f7" stroke-width="2.8" marker-start="url(#arr-vi-rev)" marker-end="url(#arr-vi)"/>
+        <rect x="630" y="308" width="172" height="24" rx="12" fill="#0b1120" stroke="#a855f7" stroke-width="1.5"/>
+        <text x="716" y="324" fill="#e9d5ff" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">User JWT + App Cert</text>
+
+        <!-- NODE 3B: MICROSOFT ENTRA ID -->
+        <rect x="594" y="356" width="244" height="142" rx="12" fill="#171326" stroke="#a855f7" stroke-width="2.5"/>
+        <text x="716" y="384" fill="#d8b4fe" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">IDENTITY PROVIDER (IdP)</text>
+        <text x="716" y="411" fill="#f8fafc" font-size="18.5" font-weight="800" text-anchor="middle">Microsoft Entra ID</text>
+        <text x="716" y="438" fill="#cbd5e1" font-size="13.5" text-anchor="middle">Mints short-lived Graph token</text>
+        <text x="716" y="460" fill="#e9d5ff" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">sub: ryan.howard (TTL 60s)</text>
+        <text x="716" y="484" fill="#94a3b8" font-family="monospace" font-size="11.5" text-anchor="middle">aud: graph.microsoft.com</text>
+
+        <!-- ARROW 3 -> 4 -->
+        <line x1="838" y1="188" x2="898" y2="188" stroke="#10b981" stroke-width="3" marker-end="url(#arr-em)"/>
+        <text x="868" y="176" fill="#a7f3d0" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">OBO</text>
+        <text x="868" y="207" fill="#a7f3d0" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">Graph</text>
+
+        <!-- NODE 4: MICROSOFT GRAPH API -->
+        <rect x="908" y="96" width="218" height="200" rx="12" fill="#111827" stroke="#10b981" stroke-width="2.5"/>
+        <text x="1017" y="128" fill="#10b981" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">M365 DATA PLANE</text>
+        <text x="1017" y="158" fill="#f8fafc" font-size="20" font-weight="800" text-anchor="middle">SharePoint Graph</text>
+        <text x="1017" y="185" fill="#94a3b8" font-family="monospace" font-size="12" text-anchor="middle">GET /v1.0/sites/...</text>
+        <rect x="926" y="204" width="182" height="32" rx="7" fill="rgba(16,185,129,0.16)"/>
+        <text x="1017" y="225" fill="#a7f3d0" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">As: ryan.howard</text>
+        <text x="1017" y="264" fill="#cbd5e1" font-size="13.5" text-anchor="middle">Zero static service</text>
+        <text x="1017" y="282" fill="#cbd5e1" font-size="13.5" text-anchor="middle">account credentials</text>
+
+        <!-- ARROW 4 -> 5 -->
+        <line x1="1126" y1="196" x2="1158" y2="196" stroke="#10b981" stroke-width="3" marker-end="url(#arr-em)"/>
+
+        <!-- NODE 5: SHAREPOINT NATIVE ACLs -->
+        <rect x="1168" y="76" width="296" height="306" rx="12" fill="#111827" stroke="#10b981" stroke-width="2.5"/>
+        <text x="1316" y="109" fill="#10b981" font-family="monospace" font-size="12" font-weight="700" text-anchor="middle">NATIVE PERMISSIONS ENFORCED</text>
+        <text x="1316" y="138" fill="#f8fafc" font-size="21" font-weight="800" text-anchor="middle">SharePoint ACLs</text>
+
+        <!-- ALLOWED ROW -->
+        <rect x="1186" y="158" width="260" height="58" rx="8" fill="rgba(16,185,129,0.14)" stroke="rgba(16,185,129,0.55)"/>
+        <text x="1200" y="182" fill="#a7f3d0" font-family="monospace" font-size="13" font-weight="700">✓ /Ops/handbook.md</text>
+        <text x="1200" y="203" fill="#cbd5e1" font-size="12.5">INTERNAL &bull; Returned to gateway</text>
+
+        <!-- DENIED ROW 1 -->
+        <rect x="1186" y="230" width="260" height="58" rx="8" fill="rgba(244,63,94,0.10)" stroke="rgba(244,63,94,0.45)"/>
+        <text x="1200" y="254" fill="#fda4af" font-family="monospace" font-size="13" font-weight="700">✗ /Finance/q4_payroll.xlsx</text>
+        <text x="1200" y="275" fill="#94a3b8" font-size="12.5">RESTRICTED &bull; 403 / Omitted natively</text>
+
+        <!-- DENIED ROW 2 -->
+        <rect x="1186" y="302" width="260" height="58" rx="8" fill="rgba(244,63,94,0.10)" stroke="rgba(244,63,94,0.45)"/>
+        <text x="1200" y="326" fill="#fda4af" font-family="monospace" font-size="13" font-weight="700">✗ /HR/downsizing_memo.md</text>
+        <text x="1200" y="347" fill="#94a3b8" font-size="12.5">RESTRICTED &bull; 403 / Omitted natively</text>
+
+        <!-- RETURN PATH STRIP -->
+        <rect x="908" y="408" width="556" height="90" rx="10" fill="#0f172a" stroke="rgba(56,189,248,0.4)" stroke-width="1.8"/>
+        <text x="928" y="438" fill="#38bdf8" font-family="monospace" font-size="12.5" font-weight="700">RESPONSE PATH BACK THROUGH GATEWAY (DEFENSE IN DEPTH)</text>
+        <text x="928" y="464" fill="#e2e8f0" font-size="14.5">1. OPA verifies sensitivity labels &amp; tags untrusted sources before LLM prompt.</text>
+        <text x="928" y="486" fill="#e2e8f0" font-size="14.5">2. Inline DLP redacts stray PII; OTel Collector scrubs &amp; streams span to BigQuery.</text>
+      </svg>
+    </div>
+
+    <div class="controls-grid">
+      <div class="ctrl-card">
+        <div class="ctrl-num">01 &bull; Identity Propagation</div>
+        <div class="ctrl-title">Entra OBO Kills God-Mode Keys</div>
+        <div class="ctrl-desc">MCP swaps Ryan&rsquo;s JWT for a 60s Graph token scoped strictly to Ryan &mdash; no shared admin service account.</div>
+      </div>
+      <div class="ctrl-card tone-amber">
+        <div class="ctrl-num">02 &bull; Envoy + OPA Rego</div>
+        <div class="ctrl-title">Stateless Policy, Zero K8s Needed</div>
+        <div class="ctrl-desc">Envoy <code>ext_authz</code> calls OPA (30MB binary or WASM) for User &cap; Agent ceilings &amp; tainted egress blocks.</div>
+      </div>
+      <div class="ctrl-card tone-cyan">
+        <div class="ctrl-num">03 &bull; Scoped MCP Wrapper</div>
+        <div class="ctrl-title">Proxy Standard or Narrow Tools</div>
+        <div class="ctrl-desc">Wrap existing M365 Graph MCP behind your gateway, or publish tiny read-only tools for sensitive sheets.</div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-num">04 &bull; SharePoint Native ACLs</div>
+        <div class="ctrl-title">Eliminate Stale Vector ACL Drift</div>
+        <div class="ctrl-desc">Microsoft Graph enforces live folder permissions directly &mdash; Finance &amp; HR never even reach the model.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.parent && window.parent !== window) {
+      window.addEventListener('keydown', (e) => {
+        const nav = ['ArrowRight', 'ArrowLeft', 'Space', 'PageDown', 'PageUp', 'KeyN', 'KeyO', 'KeyH', 'KeyF', 'Escape', 'Home', 'End'];
+        if (nav.includes(e.code)) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'deck-key', code: e.code }, '*');
+        }
+      });
+    }
+  </script>
+</body>
+</html>
